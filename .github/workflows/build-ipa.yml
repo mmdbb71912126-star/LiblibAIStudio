@@ -1,0 +1,144 @@
+name: Build LiblibAIStudio IPA
+
+# 云主机没有 macOS / Xcode，用 GitHub 的 macOS runner 编译 → 打未签名 IPA → 挂到 release。
+# 产物：https://github.com/<owner>/<repo>/releases/download/unsigned-latest/LiblibAIStudio-unsigned.ipa
+# 日志：ci-logs 分支的 ci/build-log.md
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'ci/**'
+      - '**/*.md'
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Assemble console.html from html_parts
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, hashlib, pathlib
+          b64 = ''.join(pathlib.Path(p).read_text() for p in sorted(pathlib.Path('html_parts').glob('part_*.txt')))
+          raw = gzip.decompress(base64.b64decode(''.join(b64.split())))
+          sha = hashlib.sha256(raw).hexdigest()
+          expect = '833b63e9643dd02ec6cf6d621d81c210fb300f7f476701bfb72261f5a350598c'
+          if sha != expect:
+              raise SystemExit('console.html sha mismatch: ' + sha)
+          out = pathlib.Path('LiblibAIStudio/Resources/console.html')
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_bytes(raw)
+          print('console.html assembled:', len(raw), 'bytes', sha)
+          PY
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+          xcodebuild -version
+          xcodebuild -list -project LiblibAIStudio.xcodeproj
+
+      - name: Archive (signing disabled)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project LiblibAIStudio.xcodeproj \
+            -scheme LiblibAIStudio \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LiblibAIStudio.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/LiblibAIStudio.xcarchive/Products/Applications/LiblibAIStudio.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::找不到 LiblibAIStudio.app"
+            find "$RUNNER_TEMP/LiblibAIStudio.xcarchive/Products" -maxdepth 3
+            exit 1
+          fi
+
+          echo "--- 产物自检 ---"
+          ls -la "$APP"
+          if [ ! -f "$APP/console.html" ]; then
+            echo "::error::console.html 没有被打包进 App"
+            exit 1
+          fi
+          if grep -q "xLonApsoq2cTaPd9P9m2peSUp0N5BFNO" "$APP/console.html"; then
+            echo "::error::console.html 里含有密钥，拒绝打包"
+            exit 1
+          fi
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist" || true
+
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry LiblibAIStudio-unsigned.ipa Payload
+          ls -lh LiblibAIStudio-unsigned.ipa
+
+      - name: Publish IPA to release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=unsigned-latest
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "Unsigned IPA (latest)" --notes "自动构建的未签名 IPA。"
+          gh release upload "$TAG" "$RUNNER_TEMP/LiblibAIStudio-unsigned.ipa" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'
+
+      - name: Publish build log
+        if: always()
+        run: |
+          set -uo pipefail
+          SUMMARY="$RUNNER_TEMP/summary.txt"
+          LOG="$RUNNER_TEMP/build.log"
+          {
+            echo "# Build IPA — run #${{ github.run_number }}"
+            echo ""
+            echo "job status: ${{ job.status }}"
+            echo ""
+            echo "## 错误行"
+            echo '```'
+            if [ -f "$LOG" ]; then
+              grep -nE "error:|fatal error|The following build commands failed|BUILD FAILED|Spec validation error" "$LOG" | head -120 || echo "(无 error 关键字)"
+            else
+              echo "(build.log 不存在：可能在更早的步骤就失败了)"
+            fi
+            echo '```'
+            echo ""
+            echo "## 日志尾部"
+            echo '```'
+            if [ -f "$LOG" ]; then tail -60 "$LOG"; else echo "(无)"; fi
+            echo '```'
+          } > "$SUMMARY"
+          wc -c "$SUMMARY"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c ci-logs
+          mkdir -p ci
+          cp "$SUMMARY" ci/build-log.md
+          git add -f ci/build-log.md
+          git commit -m "ci: build log for run ${{ github.run_number }}" || true
+          git push -f origin ci-logs
