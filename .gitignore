@@ -1,0 +1,4 @@
+# CI 由 html_parts/*.txt 组装生成
+LiblibAIStudio/Resources/console.html
+LiblibAIStudio.xcodeproj/
+.DS_Store
