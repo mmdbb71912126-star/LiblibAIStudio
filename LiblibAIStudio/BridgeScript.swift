@@ -173,6 +173,29 @@ enum BridgeScript {
           });
         });
       };
+
+      // 原生保存到相册：下载远程图片/视频并写入系统相册
+      var savePending = {};
+      var saveSeq = 0;
+      window.__nativeSaveMedia = function (url, kind) {
+        return new Promise(function (resolve, reject) {
+          var id = 'sv' + (++saveSeq);
+          savePending[id] = { resolve: resolve, reject: reject };
+          try {
+            window.webkit.messageHandlers.nativeSave.postMessage({ id: id, url: String(url || ''), kind: kind || 'image' });
+          } catch (e) {
+            delete savePending[id];
+            reject(new Error('当前环境不支持保存到相册'));
+          }
+        });
+      };
+      window.__nsResolve = function (id, payload) {
+        var p = savePending[id];
+        if (!p) return;
+        delete savePending[id];
+        if (payload && payload.ok) { p.resolve(true); return; }
+        p.reject(new Error((payload && payload.error) || '保存失败'));
+      };
     })();
     """#
 }

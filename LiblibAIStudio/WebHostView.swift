@@ -13,6 +13,7 @@ struct WebHostView: UIViewRepresentable {
 
         let ucc = WKUserContentController()
         ucc.add(context.coordinator.bridge, name: "nativeFetch")
+        ucc.add(context.coordinator.bridge, name: "nativeSave")
         ucc.addUserScript(WKUserScript(source: BridgeScript.source,
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true))
@@ -23,7 +24,7 @@ struct WebHostView: UIViewRepresentable {
         wv.uiDelegate = context.coordinator
         context.coordinator.bridge.webView = wv
 
-        let bg = UIColor(red: 10.0 / 255.0, green: 12.0 / 255.0, blue: 18.0 / 255.0, alpha: 1.0)
+        let bg = UIColor(red: 246.0 / 255.0, green: 247.0 / 255.0, blue: 251.0 / 255.0, alpha: 1.0)
         wv.isOpaque = true
         wv.backgroundColor = bg
         wv.scrollView.backgroundColor = bg
@@ -33,7 +34,7 @@ struct WebHostView: UIViewRepresentable {
         if let url = Bundle.main.url(forResource: "console", withExtension: "html") {
             wv.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
-            wv.loadHTMLString("<body style=\"background:#0a0c12;color:#fff;font:16px -apple-system;padding:40px\">console.html 没有打进 App 包</body>", baseURL: nil)
+            wv.loadHTMLString("<body style=\"background:#f6f7fb;color:#1b2130;font:16px -apple-system;padding:40px\">console.html 没有打进 App 包</body>", baseURL: nil)
         }
         return wv
     }

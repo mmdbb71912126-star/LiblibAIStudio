@@ -6,7 +6,7 @@ struct LiblibAIStudioApp: App {
         WindowGroup {
             WebHostView()
                 .ignoresSafeArea(.container, edges: .bottom)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
         }
     }
 }

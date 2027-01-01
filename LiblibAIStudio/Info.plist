@@ -24,6 +24,8 @@
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>选择相册里的图片上传到图床，用于生图 / 改图的参考图</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>把生成的图片和视频保存到系统相册</string>
 	<key>NSCameraUsageDescription</key>
 	<string>拍一张照片上传到图床，用于生图 / 改图的参考图</string>
 	<key>NSAppTransportSecurity</key>

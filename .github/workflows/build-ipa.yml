@@ -32,7 +32,7 @@ jobs:
           b64 = ''.join(pathlib.Path(p).read_text() for p in sorted(pathlib.Path('html_parts').glob('part_*.txt')))
           raw = bz2.decompress(base64.b64decode(''.join(b64.split())))
           sha = hashlib.sha256(raw).hexdigest()
-          expect = 'bb5c7fea50a48614918bebd32419e2606071f85a023124e9864c6540de70fd7a'
+          expect = '3d9386118c8bfa3237093705b08b6ca40ed2d23fba0c1a2c2697e2576289fb25'
           if sha != expect:
               raise SystemExit('console.html sha mismatch: ' + sha)
           out = pathlib.Path('LiblibAIStudio/Resources/console.html')
